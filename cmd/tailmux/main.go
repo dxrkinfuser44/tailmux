@@ -80,6 +80,9 @@ func main() {
 	fs.Usage = func() { fmt.Fprint(os.Stderr, usage) }
 
 	args := os.Args[1:]
+	if beChild(args) {
+		return
+	}
 	cmd := "up"
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		cmd, args = args[0], args[1:]
@@ -291,6 +294,13 @@ func up(ctx context.Context, cfg *mux.Config, cfgPath string, verbose bool) erro
 		go m.ServeDNS(pc)
 		log.Printf("dns      %s", cfg.DNS)
 	}
+	wrap := mullvadWrapper(cfg)
+	if wrap != nil {
+		// Before the tailnets connect, so their first packets already
+		// go the right way.
+		defer wrap.Start()()
+		m.MullvadStatus = func() any { return wrap.Status() }
+	}
 	if err := m.Start(ctx); err != nil {
 		return err
 	}
@@ -300,6 +310,9 @@ func up(ctx context.Context, cfg *mux.Config, cfgPath string, verbose bool) erro
 			return err
 		}
 		defer sys.Close()
+		if wrap != nil {
+			wrap.Follow(sys.Interface, sys.ExitActive)
+		}
 		m.Repair = func() { sys.Repair("requested") }
 		m.TUNStatus = func() any {
 			return map[string]any{"interface": sys.Interface(), "fake_range": sys.FakeIPs().Prefix().String(), "dns": sys.DNSActive(), "exit_routes": sys.ExitActive(), "exit_ipv6": sys.ExitIPv6()}
@@ -380,6 +393,16 @@ func status(cfg *mux.Config) error {
 	}
 	if t, ok := s.TUN.(map[string]any); ok {
 		fmt.Printf("\ntun: %v, fake IPs %v, OS DNS %v\n", t["interface"], t["fake_range"], t["dns"])
+	}
+	if v, ok := s.Mullvad.(map[string]any); ok {
+		switch {
+		case v["error"] != nil:
+			fmt.Printf("\nmullvad: %v\n", v["error"])
+		case v["active"] == true:
+			fmt.Println("\nmullvad: on; Tailscale traffic goes through its tunnel")
+		default:
+			fmt.Println("\nmullvad: off")
+		}
 	}
 	if e := s.ExitNode; e != nil {
 		state := "in use"

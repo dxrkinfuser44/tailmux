@@ -87,6 +87,10 @@ signing device, and use what it prints as that tailnet's `auth_key`.
 | `tailnets[].state` | set when added | Folder in `state_dir` holding the login. Keeps the login through a rename; don't copy it between tailnets |
 | `tailnets[].serve` | none | Services on this machine to share with the tailnet ([below](#sharing-services-from-this-machine)) |
 | `tailnets[].peer_only` | `false` | Ignore advertised subnets, split DNS and global nameservers. Install only the MagicDNS suffix for this tailnet in the OS. |
+| `mullvad_wrap` | `true` | Linux: send Tailscale traffic through the Mullvad app's tunnel while it is on ([Mullvad](mullvad.md)) |
+| `tailnets[].ssh` | `false` | Run the Tailscale SSH server for this tailnet (Linux) |
+| `tailnets[].advertise_routes` | none | Subnets this machine routes for the tailnet, such as `["192.168.1.0/24"]` |
+| `tailnets[].advertise_exit_node` | `false` | Offer this machine as an exit node |
 | `tailnets[].shields_up` | `false` | Block every incoming connection from this tailnet, whatever its ACLs say ([below](#incoming-connections)) |
 | `hostname` | `tailmux-<host>` | Device name in every tailnet |
 | `pins` | none | CIDR or domain → tailnet, for contested routes |

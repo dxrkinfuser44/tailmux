@@ -35,7 +35,14 @@ type Config struct {
 	TUN TUNConfig `json:"tun,omitzero"`
 
 	Updates UpdatesConfig `json:"updates,omitzero"`
+
+	// MullvadWrap sends Tailscale's traffic through the official Mullvad
+	// app's tunnel while that app is on. Linux only. Default true.
+	MullvadWrap *bool `json:"mullvad_wrap,omitempty"`
 }
+
+// MullvadEnabled reports whether tailmux should follow the Mullvad app.
+func (c *Config) MullvadEnabled() bool { return c.MullvadWrap == nil || *c.MullvadWrap }
 
 // UpdatesConfig: by default tailmux checks for releases every few hours
 // and installs them, then restarts itself onto the new version.
@@ -114,6 +121,15 @@ type TailnetConfig struct {
 	// tailnet this machine only connects out to, such as an employer's
 	// or a client's. Outgoing connections are unaffected.
 	ShieldsUp bool `json:"shields_up,omitempty"`
+	// SSH runs the Tailscale SSH server for this tailnet, like
+	// `tailscale set --ssh`. Linux, and needs root to log in as other
+	// users. The tailnet's SSH policy decides who may connect.
+	SSH bool `json:"ssh,omitempty"`
+	// AdvertiseRoutes makes this machine a subnet router, like
+	// `tailscale set --advertise-routes`. An admin approves them.
+	AdvertiseRoutes []string `json:"advertise_routes,omitempty"`
+	// AdvertiseExitNode offers this machine as an exit node.
+	AdvertiseExitNode bool `json:"advertise_exit_node,omitempty"`
 }
 
 // checkInbound rejects inbound settings that contradict each other:
@@ -123,6 +139,12 @@ type TailnetConfig struct {
 func (t *TailnetConfig) checkInbound() error {
 	if t.ShieldsUp && len(t.Serve) > 0 {
 		return errors.New("shields_up blocks incoming connections, so nothing could reach its serve entries; drop one of them")
+	}
+	if t.ShieldsUp && (t.SSH || t.AdvertiseExitNode || len(t.AdvertiseRoutes) > 0) {
+		return errors.New("shields_up blocks incoming connections; it can't be combined with ssh, advertise_routes or advertise_exit_node")
+	}
+	if _, err := t.advertised(); err != nil {
+		return err
 	}
 	return nil
 }

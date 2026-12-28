@@ -48,6 +48,8 @@ type Mux struct {
 
 	// TUNStatus, if set, adds TUN details to /status.
 	TUNStatus func() any
+	// MullvadStatus, if set, adds the Mullvad wrapping state to /status.
+	MullvadStatus func() any
 	// UpdateStatus and TriggerUpdate, if set, report on and start an
 	// update (/status and POST /update).
 	UpdateStatus  func() any
