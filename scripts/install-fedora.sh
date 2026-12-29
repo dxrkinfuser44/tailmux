@@ -18,7 +18,7 @@ system_config=/etc/tailmux/config.json
 say "Installing build tools and libraries"
 sudo dnf install -y git make gcc golang cargo rust nodejs npm \
 	webkit2gtk4.1-devel libappindicator-gtk3-devel librsvg2-devel \
-	libxdo-devel openssl-devel polkit iproute nftables
+	libxdo-devel openssl-devel polkit iproute nftables iptables-nft
 command -v pnpm >/dev/null || sudo npm install -g pnpm@10
 
 say "Building (the first build takes several minutes)"

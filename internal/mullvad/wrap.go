@@ -34,7 +34,9 @@ const (
 	// ruleProto tags our ip rules, so removing them can never touch
 	// Mullvad's otherwise identical ones.
 	ruleProto = "199"
-	nftTable  = "tailmux_mullvad"
+	// officialTable is where the official Tailscale client puts its routes.
+	officialTable = "52"
+	nftTable      = "tailmux_mullvad"
 )
 
 // Status is what `tailmux status` reports.
@@ -54,11 +56,78 @@ type Wrapper struct {
 	mu      sync.Mutex
 	applied state
 	status  Status
+	passed  string // TUN let past the official client's firewall
+}
+
+// passRule lets replies from tailmux's tailnets past the official client's
+// firewall, which drops Tailscale addresses arriving on any interface but
+// its own. RETURN only skips that chain: the rest of the firewall applies.
+func passRule(op, tun string) []string {
+	return []string{"iptables", "-w", op, "ts-input", "-i", tun, "-m", "comment", "--comment", "tailmux", "-j", "RETURN"}
+}
+
+// pass keeps passRule in place while the official client is running.
+func (w *Wrapper) pass(tun, official string) {
+	if tun == "" || official == "" {
+		return
+	}
+	if _, err := w.run("", passRule("-C", tun)...); err == nil {
+		w.passed = tun
+		return
+	}
+	// Fails when the official client leaves the firewall alone.
+	if _, err := w.run("", passRule("-I", tun)...); err == nil {
+		w.passed = tun
+	}
+}
+
+func (w *Wrapper) unpass() {
+	if w.passed != "" {
+		w.run("", passRule("-D", w.passed)...)
+		w.passed = ""
+	}
 }
 
 type state struct {
 	active, exit bool
 	tun          string
+	// The official Tailscale client's interfaces, space separated, and
+	// whether it is using an exit node.
+	official     string
+	officialExit bool
+}
+
+// interfaces are the ones Mullvad's firewall must let through.
+func (s state) interfaces() []string {
+	names := strings.Fields(s.official)
+	if s.tun != "" {
+		names = append([]string{s.tun}, names...)
+	}
+	return names
+}
+
+// official reads the official client's routes, if it is running.
+func (w *Wrapper) official(tun string) (names string, exit bool) {
+	var devs []string
+	for _, fam := range w.families() {
+		out, err := w.run("", "ip", fam, "route", "show", "table", officialTable)
+		if err != nil {
+			continue // no such table
+		}
+		for line := range strings.Lines(out) {
+			f := strings.Fields(line)
+			i := slices.Index(f, "dev")
+			if i < 0 || i+1 >= len(f) || f[i+1] == tun {
+				continue
+			}
+			exit = exit || f[0] == "default"
+			if !slices.Contains(devs, f[i+1]) {
+				devs = append(devs, f[i+1])
+			}
+		}
+	}
+	slices.Sort(devs)
+	return strings.Join(devs, " "), exit
 }
 
 // New returns a Wrapper that runs ip and nft.
@@ -126,6 +195,7 @@ func (w *Wrapper) Start() (stop func()) {
 		w.mu.Lock()
 		defer w.mu.Unlock()
 		w.remove()
+		w.unpass()
 		w.applied = state{}
 	}
 }
@@ -140,11 +210,16 @@ func (w *Wrapper) Sync() {
 		w.report(Status{Error: "cannot read the firewall: " + err.Error()})
 		return
 	}
+	tun := w.tun()
+	official, officialExit := w.official(tun)
+	// With or without Mullvad.
+	w.pass(tun, official)
 	lines := strings.Split(tables, "\n")
 	want := state{active: slices.Contains(lines, "table inet mullvad")}
 	if want.active {
-		want.tun = w.tun()
-		want.exit = want.tun != "" && w.exit()
+		want.tun = tun
+		want.exit = tun != "" && w.exit()
+		want.official, want.officialExit = official, officialExit
 	}
 	if want == w.applied && w.intact(want, lines) {
 		return
@@ -191,39 +266,48 @@ func rules(s state) [][]string {
 		// them, so nothing leaves outside the tunnel.
 		{"fwmark", tailscaleMark, "lookup", mullvadTable},
 	}
+	if s.exit || s.officialExit {
+		// The local network stays reachable past an exit node.
+		r = append(r, []string{"lookup", "main", "suppress_prefixlength", "0"})
+	}
+	if s.official != "" {
+		// The official client's routes, ahead of Mullvad's catch-all.
+		r = append(r, []string{"not", "fwmark", tailscaleMark, "lookup", officialTable})
+	}
 	if s.exit {
-		// The same two rules internal/tun uses, moved ahead of Mullvad's.
-		r = append(r,
-			[]string{"lookup", "main", "suppress_prefixlength", "0"},
-			[]string{"not", "fwmark", tailscaleMark, "lookup", exitTable})
+		// The same rule internal/tun uses, moved ahead of Mullvad's.
+		r = append(r, []string{"not", "fwmark", tailscaleMark, "lookup", exitTable})
 	}
 	return r
 }
 
-// nftScript lets apps use the TUN despite Mullvad's kill switch. The
-// mark is cleared again before NAT, so Mullvad doesn't masquerade these
-// packets as split tunneled ones.
-func nftScript(tun string) string {
-	return fmt.Sprintf(`table inet %[1]s {
+// nftScript lets apps use the TUN devices despite Mullvad's kill switch.
+// The mark is cleared again before NAT, so Mullvad doesn't masquerade
+// these packets as split tunneled ones.
+func nftScript(devs []string) string {
+	var out, post, pre strings.Builder
+	for _, dev := range devs {
+		fmt.Fprintf(&out, "\t\toifname %q ct mark set %s\n", dev, ctMark)
+		fmt.Fprintf(&post, "\t\toifname %q ct mark %s ct mark set 0\n", dev, ctMark)
+		fmt.Fprintf(&pre, "\t\tiifname %q ct mark set %s\n", dev, ctMark)
+	}
+	return fmt.Sprintf(`table inet %s {
 	chain output {
 		type filter hook output priority -10; policy accept;
-		oifname "%[2]s" ct mark set %[3]s
-	}
+%s	}
 	chain postrouting {
 		type filter hook postrouting priority 50; policy accept;
-		oifname "%[2]s" ct mark %[3]s ct mark set 0
-	}
+%s	}
 	chain prerouting {
 		type filter hook prerouting priority -10; policy accept;
-		iifname "%[2]s" ct mark set %[3]s
-	}
+%s	}
 }
-`, nftTable, tun, ctMark)
+`, nftTable, out.String(), post.String(), pre.String())
 }
 
 func (w *Wrapper) apply(s state) error {
-	if s.tun != "" {
-		if _, err := w.run(nftScript(s.tun), "nft", "-f", "-"); err != nil {
+	if devs := s.interfaces(); len(devs) > 0 {
+		if _, err := w.run(nftScript(devs), "nft", "-f", "-"); err != nil {
 			return err
 		}
 	}
@@ -286,14 +370,19 @@ func (w *Wrapper) intact(s state, tables []string) bool {
 	if !s.active {
 		return true
 	}
-	if s.tun != "" {
+	if devs := s.interfaces(); len(devs) > 0 {
 		if !slices.Contains(tables, "table inet "+nftTable) {
 			return false
 		}
-		// All three rules, not just an empty table.
+		// All the rules, not just an empty table.
 		out, err := w.run("", "nft", "list", "table", "inet", nftTable)
-		if err != nil || strings.Count(out, "ct mark set") != 3 || strings.Count(out, strconv.Quote(s.tun)) != 3 {
+		if err != nil || strings.Count(out, "ct mark set") != 3*len(devs) {
 			return false
+		}
+		for _, dev := range devs {
+			if strings.Count(out, strconv.Quote(dev)) != 3 {
+				return false
+			}
 		}
 	}
 	for _, fam := range w.families() {

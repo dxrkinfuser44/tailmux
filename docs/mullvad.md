@@ -9,6 +9,22 @@ uses no extra Mullvad device.
 This is not the same as Tailscale's [Mullvad exit nodes](exit-nodes.md),
 which are bought through Tailscale.
 
+## With the official Tailscale client
+
+Both can run at once, inside Mullvad or not. While the tailmux service is
+running it:
+
+- routes the official client's tailnet through its own interface, ahead of
+  Mullvad's catch-all, and lets it past Mullvad's firewall. Without this the
+  official client can't even log in while Mullvad is connected.
+- adds one `iptables` rule to the official client's `ts-input` chain, which
+  otherwise drops replies from tailmux's tailnets.
+
+Stop the service and Mullvad blocks the official client again. If two
+tailnets give a device the same `100.x` address, reach tailmux's by name.
+Tailscale and Mullvad both manage DNS; if names stop resolving, try
+`sudo tailscale set --accept-dns=false`.
+
 ## Try it on Fedora
 
 No release includes this yet, so it builds the `mullvad-wrap` branch from
