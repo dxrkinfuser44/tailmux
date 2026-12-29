@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -110,6 +111,10 @@ func main() {
 		return
 	case "setup":
 		linkApp()
+		if note := setupNote(*cfgPath); note != "" {
+			fmt.Fprintln(os.Stderr, note)
+			fmt.Scanln()
+		}
 		if err := setup.Run(*cfgPath); err != nil {
 			log.Fatal(err)
 		}
@@ -213,6 +218,19 @@ func openBar() error {
 		}
 	}
 	return fmt.Errorf("TailmuxBar.app not found (looked in %s); build it with macos/build-app.sh", strings.Join(cands, ", "))
+}
+
+// setupNote warns when setup is about to edit a file the Linux service
+// doesn't read.
+func setupNote(path string) string {
+	sys := systemConfigPath()
+	if runtime.GOOS != "linux" || path == sys {
+		return ""
+	}
+	if _, err := os.Stat(sys); err != nil {
+		return ""
+	}
+	return fmt.Sprintf("note: the tailmux service reads %s, not %s.\nAdd tailnets in the desktop app, or edit %s and restart the service.\nPress Enter to continue.", sys, path, sys)
 }
 
 // configPath picks $TAILMUX_CONFIG, then the path baked in at build time

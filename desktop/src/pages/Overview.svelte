@@ -13,12 +13,14 @@
   import LogLine from "../ui/LogLine.svelte";
 
   let tun = $derived(store.status?.tun);
+  let mullvad = $derived(store.status?.mullvad);
+  let mullvadLine = $derived(mullvad?.error ? ` · Mullvad error: ${mullvad.error}` : mullvad?.active ? " · Inside Mullvad VPN" : "");
   let online = $derived(manager.peers.filter(p => p.online).length);
   let enabled = $derived(store.tailnets.filter(t => t.enabled));
 </script>
 
 <div class="scroll">
-  <PageHeader title="Overview" subtitle={tun ? `TUN on ${tun.interface} · All apps` : "Proxy mode · SOCKS5 and HTTP"}>
+  <PageHeader title="Overview" subtitle={(tun ? `TUN on ${tun.interface} · All apps` : "Proxy mode · SOCKS5 and HTTP") + mullvadLine}>
     <button class="btn exit" class:warn={store.exit && !store.exit.active} onclick={() => manager.page = "exit-node"}>
       <Icon name={store.exit && !store.exit.active ? "warning" : "globe"} />
       <span class="truncate">{store.exit ? (store.exit.active ? exitLabel(store.exit) : "Exit node blocked") : "No exit node"}</span>

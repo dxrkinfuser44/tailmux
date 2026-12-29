@@ -48,6 +48,8 @@ export interface StatusResponse {
   tun?: { interface: string; fake_range: string; dns: boolean };
   update?: UpdateInfo;
   exit_node?: ExitStatus;
+  /** Present on Linux unless mullvad_wrap is off. */
+  mullvad?: { active: boolean; error?: string };
 }
 
 export interface TailnetStats {

@@ -32,6 +32,9 @@ matching lines.
   orange and says why (that traffic is blocked rather than going direct).
 - **Start at login** registers the app with the OS (XDG autostart or the
   Windows registry).
+  It starts hidden in the tray.
+- On Linux, opening the app also opens its window, as some desktops (GNOME
+  without an extension) show no tray icon.
 
 Build, development and screenshot instructions are in the
 [desktop README](../desktop/README.md).

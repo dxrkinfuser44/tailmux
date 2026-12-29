@@ -236,14 +236,17 @@ pub fn run() {
         std::process::exit(2);
     }
     let base = api::discover_base();
-    let open_main = page.is_some();
+    // Linux desktops may show no tray icon at all (GNOME), so opening the
+    // app opens its window. Start at login passes --hidden.
+    let hidden = std::env::args().any(|a| a == "--hidden");
+    let open_main = page.is_some() || (cfg!(target_os = "linux") && !hidden);
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app.clone(), None)))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_positioner::init())
-        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
         .manage(State { base: base.clone(), start_page: Mutex::new(page) })
         .invoke_handler(tauri::generate_handler![
             info,

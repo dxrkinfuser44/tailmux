@@ -11,20 +11,20 @@ which are bought through Tailscale.
 
 ## Try it on Fedora
 
-No release includes this yet, so build the `mullvad-wrap` branch from source
-(you need Go; see [building from source](install.md#build-from-source)):
+No release includes this yet, so it builds the `mullvad-wrap` branch from
+source. One script installs the build tools, builds the app, offers to install
+Mullvad and starts the service:
 
 ```sh
 git clone -b mullvad-wrap https://github.com/dxrkinfuser44/tailmux
 cd tailmux
-make
-sudo make install
-tailmux setup                  # turn on TUN mode with `t`
-sudo tailmux service install
+./scripts/install-fedora.sh
 ```
 
-Already have a clone of the fork? Run `git fetch origin`,
-`git switch mullvad-wrap`, then the `make` steps.
+It then opens the app: press **Log in…** for each tailnet. To update, run
+`git pull && ./scripts/install-fedora.sh`; your config and logins are kept.
+Add tailnets in the app, not with `tailmux setup`, which edits a file the
+service doesn't read.
 
 It has only been tested against a replica of Mullvad's rules, so check:
 
