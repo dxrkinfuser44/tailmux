@@ -9,6 +9,38 @@ uses no extra Mullvad device.
 This is not the same as Tailscale's [Mullvad exit nodes](exit-nodes.md),
 which are bought through Tailscale.
 
+## Try it on Fedora
+
+No release includes this yet, so build the `mullvad-wrap` branch from source
+(you need Go; see [building from source](install.md#build-from-source)):
+
+```sh
+git clone -b mullvad-wrap https://github.com/dxrkinfuser44/tailmux
+cd tailmux
+make
+sudo make install
+tailmux setup                  # turn on TUN mode with `t`
+sudo tailmux service install
+```
+
+Already have a clone of the fork? Run `git fetch origin`,
+`git switch mullvad-wrap`, then the `make` steps.
+
+It has only been tested against a replica of Mullvad's rules, so check:
+
+1. With Mullvad connected, `tailmux status` says Mullvad is on.
+2. You can SSH to another tailnet device, with and without an exit node.
+3. After disconnecting and reconnecting Mullvad, both still work.
+
+If a check fails, collect this output for the bug report. It can include
+device names and IP addresses, so look it over before posting it publicly.
+
+```sh
+tailmux status
+ip rule
+sudo nft list tables
+```
+
 ## What happens
 
 | Mullvad | Tailscale traffic |
