@@ -127,6 +127,15 @@ func (t *Tailnet) start(ctx context.Context) error {
 		return fmt.Errorf("%s: %w", t.cfg.Name, err)
 	}
 	t.started = true
+	routes, err := t.cfg.advertised()
+	if err != nil {
+		return fmt.Errorf("%s: %w", t.cfg.Name, err)
+	}
+	if len(routes) > 0 {
+		if err := forwardRoutes(t.srv, routes); err != nil {
+			return fmt.Errorf("%s: %w", t.cfg.Name, err)
+		}
+	}
 	if t.cfg.ShieldsUp {
 		if err := blockPeerAPI(t.srv); err != nil {
 			return fmt.Errorf("%s: %w", t.cfg.Name, err)
@@ -140,8 +149,10 @@ func (t *Tailnet) start(ctx context.Context) error {
 	// tsnet starts with default preferences. Reapply the route and
 	// inbound policies on every start.
 	prefs := &ipn.MaskedPrefs{
-		Prefs:       ipn.Prefs{RouteAll: t.acceptRoutes},
-		RouteAllSet: true,
+		Prefs:              ipn.Prefs{RouteAll: t.acceptRoutes, RunSSH: t.cfg.SSH, AdvertiseRoutes: routes},
+		RouteAllSet:        true,
+		RunSSHSet:          true,
+		AdvertiseRoutesSet: true,
 	}
 	if t.cfg.ShieldsUp {
 		prefs.ShieldsUp = true
@@ -562,6 +573,12 @@ func (t *Tailnet) logout(ctx context.Context) error {
 	prefs.WantRunning = t.Enabled()
 	prefs.RouteAll = t.acceptRoutes
 	prefs.ShieldsUp = t.cfg.ShieldsUp
+	prefs.RunSSH = t.cfg.SSH
+	routes, err := t.cfg.advertised()
+	if err != nil {
+		return fmt.Errorf("%s: %w", t.cfg.Name, err)
+	}
+	prefs.AdvertiseRoutes = routes
 	if err := t.lc.Start(ctx, ipn.Options{UpdatePrefs: prefs, AuthKey: t.cfg.AuthKey}); err != nil {
 		return fmt.Errorf("%s: log in again: %w", t.cfg.Name, err)
 	}

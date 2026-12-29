@@ -12,6 +12,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"tailscale.com/envknob"
 )
 
 // Version is the running build, reported in /status.
@@ -48,6 +50,8 @@ type Mux struct {
 
 	// TUNStatus, if set, adds TUN details to /status.
 	TUNStatus func() any
+	// MullvadStatus, if set, adds the Mullvad wrapping state to /status.
+	MullvadStatus func() any
 	// UpdateStatus and TriggerUpdate, if set, report on and start an
 	// update (/status and POST /update).
 	UpdateStatus  func() any
@@ -97,6 +101,11 @@ func (m *Mux) Start(ctx context.Context) error {
 	m.ctx = ctx
 	m.tmu.Unlock()
 	list := m.list()
+	// Unless the config asks for SSH somewhere, nothing may turn the
+	// server on, whatever prefs a tailnet ends up with.
+	if !slices.ContainsFunc(list, func(t *Tailnet) bool { return t.cfg.SSH }) {
+		envknob.Setenv("TS_DISABLE_SSH_SERVER", "true")
+	}
 	var wg sync.WaitGroup
 	errs := make([]error, len(list))
 	for i, t := range list {

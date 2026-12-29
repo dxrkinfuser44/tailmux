@@ -268,6 +268,12 @@ func (m *Mux) serveAddTailnet(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad JSON: "+err.Error(), http.StatusBadRequest)
 		return
 	}
+	// Any local user can call this API, so it must not be able to open
+	// this machine up to a tailnet.
+	if tc.SSH || tc.AdvertiseExitNode || len(tc.AdvertiseRoutes) > 0 {
+		http.Error(w, "ssh, advertise_routes and advertise_exit_node can only be set in the config file", http.StatusForbidden)
+		return
+	}
 	t, err := m.AddTailnet(tc)
 	if err != nil && t == nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)

@@ -101,6 +101,7 @@ type Status struct {
 	Conflicts []Conflict      `json:"conflicts,omitempty"`
 	ExitNode  *ExitStatus     `json:"exit_node,omitempty"`
 	TUN       any             `json:"tun,omitempty"`
+	Mullvad   any             `json:"mullvad,omitempty"`
 	Version   string          `json:"version"`
 	Update    any             `json:"update,omitempty"`
 }
@@ -122,6 +123,9 @@ func (m *Mux) Status() Status {
 	s.ExitNode = m.exitStatus()
 	if m.TUNStatus != nil {
 		s.TUN = m.TUNStatus()
+	}
+	if m.MullvadStatus != nil {
+		s.Mullvad = m.MullvadStatus()
 	}
 	s.Version = Version
 	if m.UpdateStatus != nil {

@@ -58,12 +58,12 @@ top-level Makefile: `make desktop && sudo make install-desktop`.
 ```sh
 cd desktop
 pnpm install
-TAILMUX_API=http://127.0.0.1:1056 pnpm tauri dev              # tray + hidden windows
+TAILMUX_API=http://127.0.0.1:1056 pnpm tauri dev              # tray (and, on Linux, the window)
 TAILMUX_API=http://127.0.0.1:1056 pnpm tauri dev -- -- --page settings   # main window open
 ```
 
 `--page <overview|tailnets|devices|exit-node|settings|logs>` opens the main window on
-that page at launch; otherwise only the tray icon shows.
+that page at launch. On Linux it opens anyway, unless you pass `--hidden`.
 
 Useful checks: `pnpm check` (svelte-check), and
 `TAILMUX_API=... cargo test` in `src-tauri/` runs an integration test that
