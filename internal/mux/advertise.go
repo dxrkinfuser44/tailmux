@@ -13,6 +13,14 @@ import (
 	"tailscale.com/wgengine/netstack"
 )
 
+// unroutable are the ranges a subnet route may not touch.
+var unroutable = []netip.Prefix{
+	tsaddr.CGNATRange(), tsaddr.TailscaleULARange(),
+	netip.MustParsePrefix("0.0.0.0/8"), netip.MustParsePrefix("127.0.0.0/8"),
+	netip.MustParsePrefix("169.254.0.0/16"), netip.MustParsePrefix("224.0.0.0/4"),
+	netip.MustParsePrefix("::/127"), netip.MustParsePrefix("fe80::/10"), netip.MustParsePrefix("ff00::/8"),
+}
+
 // advertised is the routes this machine offers to the tailnet.
 func (t *TailnetConfig) advertised() ([]netip.Prefix, error) {
 	var routes []netip.Prefix
@@ -25,8 +33,8 @@ func (t *TailnetConfig) advertised() ([]netip.Prefix, error) {
 			return nil, fmt.Errorf("advertise_routes: %s has host bits set; did you mean %s?", p, p.Masked())
 		case p.Bits() == 0:
 			return nil, errors.New("advertise_routes: use advertise_exit_node for a default route")
-		case tsaddr.IsTailscaleIP(p.Addr()):
-			return nil, fmt.Errorf("advertise_routes: %s is a Tailscale range", p)
+		case slices.ContainsFunc(unroutable, p.Overlaps):
+			return nil, fmt.Errorf("advertise_routes: %s overlaps Tailscale, loopback, link-local or multicast addresses", p)
 		}
 		routes = append(routes, p)
 	}

@@ -573,6 +573,12 @@ func (t *Tailnet) logout(ctx context.Context) error {
 	prefs.WantRunning = t.Enabled()
 	prefs.RouteAll = t.acceptRoutes
 	prefs.ShieldsUp = t.cfg.ShieldsUp
+	prefs.RunSSH = t.cfg.SSH
+	routes, err := t.cfg.advertised()
+	if err != nil {
+		return fmt.Errorf("%s: %w", t.cfg.Name, err)
+	}
+	prefs.AdvertiseRoutes = routes
 	if err := t.lc.Start(ctx, ipn.Options{UpdatePrefs: prefs, AuthKey: t.cfg.AuthKey}); err != nil {
 		return fmt.Errorf("%s: log in again: %w", t.cfg.Name, err)
 	}

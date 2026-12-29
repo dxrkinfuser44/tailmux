@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -142,6 +143,9 @@ func (t *TailnetConfig) checkInbound() error {
 	}
 	if t.ShieldsUp && (t.SSH || t.AdvertiseExitNode || len(t.AdvertiseRoutes) > 0) {
 		return errors.New("shields_up blocks incoming connections; it can't be combined with ssh, advertise_routes or advertise_exit_node")
+	}
+	if t.SSH && runtime.GOOS != "linux" {
+		return errors.New("ssh is only supported on Linux")
 	}
 	if _, err := t.advertised(); err != nil {
 		return err

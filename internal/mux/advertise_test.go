@@ -11,6 +11,8 @@ func TestAdvertised(t *testing.T) {
 		{AdvertiseRoutes: []string{"10.0.0.1/24"}},
 		{AdvertiseRoutes: []string{"0.0.0.0/0"}},
 		{AdvertiseRoutes: []string{"100.64.0.0/10"}},
+		{AdvertiseRoutes: []string{"100.0.0.0/8"}},
+		{AdvertiseRoutes: []string{"127.0.0.0/8"}},
 		{SSH: true, ShieldsUp: true},
 		{AdvertiseExitNode: true, ShieldsUp: true},
 	} {

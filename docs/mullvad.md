@@ -98,6 +98,10 @@ server needs tailmux to run as root to log in as other users. Traffic this
 machine forwards for others also goes out through Mullvad while it is on.
 None of these can be combined with `shields_up`.
 
+SSH and routes can only be turned on in the config file. The local API,
+which any user on this machine can call, refuses them, so
+`tailmux cli set --ssh` does too. Restart tailmux after editing the file.
+
 ## Testing
 
 The routing and firewall rules are tested against a replica of the app's, in

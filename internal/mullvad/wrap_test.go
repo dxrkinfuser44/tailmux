@@ -25,6 +25,8 @@ func (h *fakeHost) run(stdin string, argv ...string) (string, error) {
 			out += "table inet " + nftTable + "\n"
 		}
 		return out, nil
+	case strings.HasPrefix(cmd, "nft list table inet"):
+		return strings.Repeat("\"tailmux0\" ct mark set\n", 3), nil
 	case cmd == "nft -f -":
 		h.ours = true
 		return "", nil
@@ -43,7 +45,7 @@ func (h *fakeHost) run(stdin string, argv ...string) (string, error) {
 	case cmd == "ip -4 rule show":
 		return "0: from all lookup local\n" + strings.Repeat("90: from all lookup main proto 199\n", len(h.rules["-4"])) + "100: from all lookup main\n", nil
 	case cmd == "ip -6 rule show":
-		return "0: from all lookup local\n32766: from all lookup main\n", nil
+		return "0: from all lookup local\n" + strings.Repeat("90: from all lookup main proto 199\n", len(h.rules["-6"])) + "100: from all lookup main\n", nil
 	}
 	return "", errors.New("unexpected: " + cmd)
 }
@@ -53,6 +55,7 @@ func TestFollowsMullvad(t *testing.T) {
 	exit := false
 	w := New()
 	w.run = h.run
+	w.v6 = func() bool { return true }
 	w.tun, w.exit = func() string { return "tailmux0" }, func() bool { return exit }
 
 	check := func(active bool, rules int) {

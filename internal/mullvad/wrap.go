@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"os"
 	"os/exec"
 	"slices"
 	"strconv"
@@ -48,6 +49,7 @@ type Wrapper struct {
 	exit func() bool   // whether all traffic is routed into the TUN
 
 	run func(stdin string, argv ...string) (string, error)
+	v6  func() bool // whether the kernel has IPv6
 
 	mu      sync.Mutex
 	applied state
@@ -65,6 +67,7 @@ func New() *Wrapper {
 		tun:  func() string { return "" },
 		exit: func() bool { return false },
 		run:  runCommand,
+		v6:   hasIPv6,
 	}
 }
 
@@ -224,21 +227,15 @@ func (w *Wrapper) apply(s state) error {
 			return err
 		}
 	}
-	for _, fam := range []string{"-4", "-6"} {
+	for _, fam := range w.families() {
 		pref, err := w.place(fam)
-		if err != nil && fam == "-4" {
+		if err != nil {
 			return err
 		}
 		for _, r := range rules(s) {
 			argv := append([]string{"ip", fam, "rule", "add", "pref", strconv.Itoa(pref)}, r...)
 			argv = append(argv, "protocol", ruleProto)
 			if _, err := w.run("", argv...); err != nil {
-				if fam == "-6" {
-					// No IPv6 on this machine; Mullvad's firewall still
-					// rejects anything outside its tunnel.
-					log.Printf("mullvad: IPv6: %v", err)
-					break
-				}
 				return err
 			}
 		}
@@ -289,11 +286,43 @@ func (w *Wrapper) intact(s state, tables []string) bool {
 	if !s.active {
 		return true
 	}
-	if s.tun != "" && !slices.Contains(tables, "table inet "+nftTable) {
-		return false
+	if s.tun != "" {
+		if !slices.Contains(tables, "table inet "+nftTable) {
+			return false
+		}
+		// All three rules, not just an empty table.
+		out, err := w.run("", "nft", "list", "table", "inet", nftTable)
+		if err != nil || strings.Count(out, "ct mark set") != 3 || strings.Count(out, strconv.Quote(s.tun)) != 3 {
+			return false
+		}
 	}
-	ours, lowest, err := w.priorities("-4")
-	return err == nil && len(ours) == len(rules(s)) && slices.Max(ours) < lowest
+	for _, fam := range w.families() {
+		ours, lowest, err := w.priorities(fam)
+		if err != nil || len(ours) != len(rules(s)) || slices.Max(ours) >= lowest {
+			return false
+		}
+	}
+	return true
+}
+
+// families are the address families the kernel has policy routing for.
+func (w *Wrapper) families() []string {
+	if !w.v6() {
+		return []string{"-4"}
+	}
+	return []string{"-4", "-6"}
+}
+
+func hasIPv6() bool {
+	_, err := os.Stat("/proc/net/if_inet6")
+	return err == nil
+}
+
+// Cleanup removes what a crashed run may have left behind.
+func (w *Wrapper) Cleanup() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.remove()
 }
 
 func (w *Wrapper) remove() {

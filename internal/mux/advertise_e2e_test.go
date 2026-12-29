@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"golang.org/x/crypto/ssh"
+	"tailscale.com/envknob"
 	"tailscale.com/tailcfg"
 
 	"github.com/GrowlyX/tailmux/internal/lab"
@@ -25,6 +26,7 @@ func TestSSHAndSubnetRouter(t *testing.T) {
 	if err != nil {
 		t.Skip("no LAN address")
 	}
+	envknob.Setenv("TS_DISABLE_SSH_SERVER", "false")
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	f := lab.NewTailnet(t, "home")

@@ -34,6 +34,9 @@ func beChild(args []string) bool {
 // is Mullvad's tunnel while it is on.
 func mullvadWrapper(cfg *mux.Config) *mullvad.Wrapper {
 	if !cfg.MullvadEnabled() {
+		if privileged() {
+			mullvad.New().Cleanup()
+		}
 		return nil
 	}
 	if !privileged() {
